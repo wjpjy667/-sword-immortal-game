@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>剑仙游 - 古风小游戏</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh;
+    background: #1a1410;
+    font-family: 'Noto Serif SC', serif;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .game-wrapper {
+    position: relative;
+    width: 420px; height: 700px;
+    border: 3px solid #8b7355;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow:
+      0 0 40px rgba(139, 115, 85, 0.3),
+      0 0 80px rgba(200, 160, 100, 0.15),
+      inset 0 0 60px rgba(0,0,0,0.3);
+  }
+
+  canvas {
+    display: block;
+    width: 100%; height: 100%;
+  }
+
+  .ui-overlay {
+    position: absolute; top: 0; left: 0; right: 0;
+    pointer-events: none;
+    padding: 16px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+  }
+
+  .score-display {
+    color: #d4c5a9;
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 22px;
+    text-shadow: 0 0 10px rgba(212, 197, 169, 0.5);
+    background: rgba(0,0,0,0.3);
+    padding: 4px 14px; border-radius: 20px;
+    border: 1px solid rgba(139,115,85,0.4);
+  }
+
+  .level-display {
+    color: #c9a96e;
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 18px;
+    text-shadow: 0 0 8px rgba(201,169,110,0.5);
+    background: rgba(0,0,0,0.3);
+    padding: 4px 14px; border-radius: 20px;
+    border: 1px solid rgba(139,115,85,0.4);
+  }
+
+  .game-over-overlay {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+    justify-content: center; align-items: center;
+    background: rgba(0,0,0,0.7);
+    pointer-events: auto;
+  }
+  .game-over-overlay.active { display: flex; }
+
+  .game-over-title {
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 48px; color: #d4c5a9;
+    text-shadow: 0 0 20px rgba(212,197,169,0.6);
+    margin-bottom: 8px;
+  }
+
+  .game-over-score {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 20px; color: #c9a96e;
+    margin-bottom: 24px;
+  }
+
+  .restart-btn {
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 24px; color: #1a1410;
+    background: linear-gradient(135deg, #d4c5a9, #c9a96e);
+    border: none; padding: 10px 36px; border-radius: 30px;
+    cursor: pointer; pointer-events: auto;
+    transition: all 0.3s ease;
+    box-shadow: 0 0 20px rgba(201,169,110,0.3);
+  }
+  .restart-btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 30px rgba(201,169,110,0.5);
+  }
+
+  .music-btn {
+    position: absolute; bottom: 16px; right: 16px;
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(139,115,85,0.5);
+    background: rgba(0,0,0,0.35);
+    color: #d4c5a9;
+    font-size: 18px;
+    cursor: pointer; pointer-events: auto;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.3s ease;
+    z-index: 10;
+  }
+  .music-btn:hover { background: rgba(0,0,0,0.5); }
+  .music-btn.muted { color: #6a5a4a; }
+
+  .start-hint {
+    position: absolute; bottom: 80px; left: 50%;
+    transform: translateX(-50%);
+    color: #d4c5a9; font-family: 'Ma Shan Zheng', cursive;
+    font-size: 22px;
+    text-shadow: 0 0 10px rgba(212,197,169,0.5);
+    animation: hintPulse 2s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes hintPulse {
+    0%,100% { opacity: 0.5; }
+    50% { opacity: 1; }
+  }
+
+  .combo-text {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 36px; color: #f0d68a;
+    pointer-events: none;
+    animation: comboFloat 0.8s ease-out forwards;
+    text-shadow: 0 0 20px rgba(240,214,138,0.8);
+  }
+  @keyframes comboFloat {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); }
+    100% { opacity: 0; transform: translate(-50%, -130%) scale(1.2); }
+  }
+</style>
+</head>
+<body>
+
+<div class="game-wrapper" id="gameWrapper">
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="ui-overlay">
+    <span class="score-display" id="scoreDisplay">灵石: 0</span>
+    <span class="level-display" id="levelDisplay">练气期</span>
+  </div>
+
+  <div class="game-over-overlay" id="gameOverOverlay">
+    <div class="game-over-title">仙途中断</div>
+    <div class="game-over-score" id="finalScore">最终灵石: 0</div>
+    <button class="restart-btn" id="restartBtn">再入仙途</button>
+  </div>
+
+  <div class="start-hint" id="startHint">← → 或 A D 键御剑而行</div>
+  <button class="music-btn" id="musicBtn" title="音乐开关">♪</button>
+</div>
+
+<script>
+(function() {
+  // ==================== 音频系统 ====================
+  let audioCtx = null;
+  let musicGain = null;
+  let musicOn = true;
+  let musicTimer = 0;
+  let nextNoteBeat = 0;
+  let currentMelodyNote = 0;
+
+  // 中国五声音阶 (宫商角徵羽) — 基于 D4 的羽调式
+  const PENTATONIC = [
+    293.66, // D4  羽
+    329.63, // E4  宫(变)
+    349.23, // F4
+    392.00, // G4  商
+    440.00, // A4  角
+    523.25, // C5  徵
+    587.33, // D5  羽
+    659.25, // E5  宫(变)
+    698.46, // F5
+    783.99, // G5  商
+    880.00, // A5  角
+  ];
+
+  // 古风旋律片段 (音阶索引)
+  const MELODY_PHRASES = [
+    [6,5,3,5, 6,8,6,5, 3,2,0, 2,3,5,3,2,0, 5,3,2,3,0],
+    [0,2,3,5, 6,8,6,5, 3,5,6, 5,3,2,3,5, 3,2,0],
+    [6,8,9,8,6,5,3, 5,6,5,3,2,0, 2,3,5,3,2,0],
+    [3,5,6,8, 9,8,6,5, 6,5,3, 2,3,5,6,5,3,2],
+  ];
+
+  let currentPhrase = 0;
+  let phrasePos = 0;
+
+  function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    musicGain = audioCtx.createGain();
+    musicGain.gain.value = 0.12;
+    musicGain.connect(audioCtx.destination);
+  }
+
+  // 弹拨乐器音色 (模拟古筝/琵琶)
+  function playPluck(freq, time, vol = 0.15) {
+    if (!audioCtx || !musicOn) return;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(vol, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.9);
+    g.connect(musicGain);
+
+    // 弦震动的多个泛音
+    const harmonics = [
+      { freq: freq, amp: 1 },
+      { freq: freq * 2, amp: 0.5 },
+      { freq: freq * 3, amp: 0.2 },
+      { freq: freq * 4, amp: 0.08 },
+    ];
+
+    harmonics.forEach(h => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = h.freq;
+      const hGain = audioCtx.createGain();
+      hGain.gain.setValueAtTime(h.amp * 0.5, time);
+      hGain.gain.exponentialRampToValueAtTime(0.001, time + 0.7);
+      osc.connect(hGain);
+      hGain.connect(g);
+      osc.start(time);
+      osc.stop(time + 0.8);
+    });
+
+    // 拨弦噪音
+    const noise = audioCtx.createOscillator();
+    noise.type = 'sawtooth';
+    noise.frequency.value = freq * 0.5;
+    const nGain = audioCtx.createGain();
+    nGain.gain.setValueAtTime(0.03, time);
+    nGain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+    noise.connect(nGain);
+    nGain.connect(g);
+    noise.start(time);
+    noise.stop(time + 0.06);
+  }
+
+  // 箫/笛音色
+  function playFlute(freq, time, duration, vol = 0.08) {
+    if (!audioCtx || !musicOn) return;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0, time);
+    g.gain.linearRampToValueAtTime(vol, time + 0.12);
+    g.gain.setValueAtTime(vol, time + duration * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.001, time + duration);
+    g.connect(musicGain);
+
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    osc.connect(g);
+    osc.start(time);
+    osc.stop(time + duration);
+
+    // 颤音
+    const vib = audioCtx.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.value = 5;
+    const vibGain = audioCtx.createGain();
+    vibGain.gain.value = 1.5;
+    vib.connect(vibGain);
+    vibGain.connect(osc.frequency);
+    vib.start(time);
+    vib.stop(time + duration);
+  }
+
+  // 环境垫音 (持续低沉的嗡鸣)
+  let droneOsc = null;
+  function startDrone() {
+    if (!audioCtx || droneOsc) return;
+    droneOsc = audioCtx.createOscillator();
+    droneOsc.type = 'sine';
+    droneOsc.frequency.value = 73.42; // D2
+    const g = audioCtx.createGain();
+    g.gain.value = 0.04;
+    droneOsc.connect(g);
+    g.connect(musicGain);
+    droneOsc.start();
+
+    // 另一个五度
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.value = 110; // A2
+    const g2 = audioCtx.createGain();
+    g2.gain.value = 0.03;
+    osc2.connect(g2);
+    g2.connect(musicGain);
+    osc2.start();
+  }
+
+  function stopDrone() {
+    if (droneOsc) {
+      droneOsc.stop();
+      droneOsc = null;
+    }
+  }
+
+  // 收集灵石音效 — 清脆叮声
+  function playCollectSound() {
+    if (!audioCtx || !musicOn) return;
+    const now = audioCtx.currentTime;
+    // 双音叮咚
+    playPluck(PENTATONIC[7], now, 0.2);
+    playPluck(PENTATONIC[9], now + 0.07, 0.15);
+
+    // 高音铃铛
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(PENTATONIC[9], now);
+    osc.frequency.exponentialRampToValueAtTime(PENTATONIC[10], now + 0.1);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.12, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.connect(g);
+    g.connect(musicGain);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  // 升级音效
+  function playLevelUpSound() {
+    if (!audioCtx || !musicOn) return;
+    const now = audioCtx.currentTime;
+    [0, 3, 5, 7, 10].forEach((idx, i) => {
+      playPluck(PENTATONIC[idx], now + i * 0.1, 0.18);
+    });
+  }
+
+  // 游戏结束音效
+  function playGameOverSound() {
+    if (!audioCtx || !musicOn) return;
+    const now = audioCtx.currentTime;
+    // 低沉的下行音
+    [7, 5, 3, 0].forEach((idx, i) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = PENTATONIC[idx] * 0.5;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.15, now + i * 0.2);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.2 + 0.5);
+      osc.connect(g);
+      g.connect(musicGain);
+      osc.start(now + i * 0.2);
+      osc.stop(now + i * 0.2 + 0.6);
+    });
+  }
+
+  // 背景音乐更新 (每帧调用)
+  function updateMusic() {
+    if (!audioCtx || !musicOn) return;
+    musicTimer++;
+
+    // 每 25 帧 (~0.4s @60fps) 一个音符
+    const beatInterval = 25;
+    if (musicTimer >= nextNoteBeat * beatInterval + beatInterval) {
+      nextNoteBeat++;
+
+      // 主旋律 (箫)
+      const phrase = MELODY_PHRASES[currentPhrase];
+      const noteIdx = phrase[phrasePos % phrase.length];
+      const freq = PENTATONIC[Math.min(noteIdx, PENTATONIC.length - 1)];
+      playFlute(freq, audioCtx.currentTime, 0.5, 0.07);
+
+      // 弹拨伴奏 — 每隔几个音符
+      if (phrasePos % 3 === 0) {
+        const bassIdx = Math.max(0, noteIdx - 4);
+        playPluck(PENTATONIC[bassIdx], audioCtx.currentTime + 0.05, 0.1);
+      }
+      if (phrasePos % 4 === 1) {
+        playPluck(freq * 0.5, audioCtx.currentTime + 0.08, 0.06);
+      }
+
+      phrasePos++;
+      if (phrasePos >= phrase.length) {
+        phrasePos = 0;
+        currentPhrase = (currentPhrase + 1) % MELODY_PHRASES.length;
+      }
+    }
+  }
+
+  // 音乐开关
+  function toggleMusic() {
+    musicOn = !musicOn;
+    const btn = document.getElementById('musicBtn');
+    if (musicOn) {
+      btn.textContent = '♪';
+      btn.classList.remove('muted');
+      initAudio();
+      startDrone();
+    } else {
+      btn.textContent = '♪';
+      btn.classList.add('muted');
+    }
+    if (musicGain) {
+      musicGain.gain.value = musicOn ? 0.12 : 0;
+    }
+  }
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width = 420;
+  const H = canvas.height = 700;
+
+  const scoreDisplay = document.getElementById('scoreDisplay');
+  const levelDisplay = document.getElementById('levelDisplay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScore = document.getElementById('finalScore');
+  const startHint = document.getElementById('startHint');
+
+  // --- 游戏状态 ---
+  let score = 0, level = 1, gameRunning = false, gameOver = false;
+  let player = { x: W/2, y: H - 120, w: 36, h: 48, vx: 0, invincible: 0 };
+  let items = [], particles = [], bgClouds = [], bgMountains = [];
+  let spawnTimer = 0, spawnInterval = 48, frameCount = 0;
+  let comboCount = 0, comboTimer = 0;
+
+  const keys = {};
+  const SPEED = 5.5;
+  const FRICTION = 0.88;
+
+  // 境界等级
+  const REALMS = [
+    { name: '练气期', threshold: 0 },
+    { name: '筑基期', threshold: 30 },
+    { name: '金丹期', threshold: 80 },
+    { name: '元婴期', threshold: 160 },
+    { name: '化神期', threshold: 280 },
+    { name: '渡劫期', threshold: 450 },
+    { name: '大乘期', threshold: 700 },
+  ];
+
+  // --- 水墨背景元素 ---
+  function initBackground() {
+    bgMountains = [];
+    // 远山
+    for (let i = 0; i < 3; i++) {
+      bgMountains.push({
+        x: i * 180 - 40,
+        yBase: H - 50,
+        height: 150 + Math.random() * 120,
+        width: 200 + Math.random() * 100,
+        color: `rgba(60,50,40,${0.12 + Math.random() * 0.08})`,
+        speed: 0.15 + Math.random() * 0.2
+      });
+    }
+    // 近山
+    for (let i = 0; i < 2; i++) {
+      bgMountains.push({
+        x: i * 250 - 30,
+        yBase: H - 30,
+        height: 100 + Math.random() * 80,
+        width: 260 + Math.random() * 80,
+        color: `rgba(40,32,28,${0.2 + Math.random() * 0.1})`,
+        speed: 0.3 + Math.random() * 0.25
+      });
+    }
+
+    bgClouds = [];
+    for (let i = 0; i < 6; i++) {
+      bgClouds.push({
+        x: Math.random() * W,
+        y: Math.random() * H * 0.6,
+        w: 60 + Math.random() * 90,
+        h: 18 + Math.random() * 20,
+        opacity: 0.04 + Math.random() * 0.06,
+        speed: 0.1 + Math.random() * 0.3
+      });
+    }
+  }
+
+  function drawBackground() {
+    // 天空渐变 - 宣纸色
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+    skyGrad.addColorStop(0, '#e8dcc8');
+    skyGrad.addColorStop(0.3, '#dfd0b8');
+    skyGrad.addColorStop(0.65, '#d4c4a8');
+    skyGrad.addColorStop(1, '#c4b090');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 墨色晕染
+    for (let i = 0; i < 3; i++) {
+      const y = H * 0.2 + i * H * 0.22;
+      const grad = ctx.createRadialGradient(W * (0.2 + i * 0.3), y, 0, W * (0.3 + i * 0.25), y, W * 0.5);
+      grad.addColorStop(0, 'rgba(180,160,130,0.06)');
+      grad.addColorStop(1, 'rgba(180,160,130,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 远山 — 水墨皴法
+    bgMountains.forEach(m => {
+      ctx.fillStyle = m.color;
+      ctx.beginPath();
+      const mx = m.x, my = m.yBase;
+      ctx.moveTo(mx - m.width * 0.3, my);
+      ctx.quadraticCurveTo(mx - m.width * 0.15, my - m.height * 0.6,
+                           mx + m.width * 0.05, my - m.height * 0.5);
+      ctx.quadraticCurveTo(mx + m.width * 0.2, my - m.height * 0.75,
+                           mx + m.width * 0.35, my - m.height * 0.35);
+      ctx.quadraticCurveTo(mx + m.width * 0.25, my - m.height * 0.1,
+                           mx + m.width * 0.4, my);
+      ctx.quadraticCurveTo(mx + m.width * 0.2, my + 8,
+                           mx, my + 5);
+      ctx.quadraticCurveTo(mx - m.width * 0.25, my + 12,
+                           mx - m.width * 0.3, my);
+      ctx.fill();
+    });
+
+    // 流云
+    bgClouds.forEach(c => {
+      ctx.fillStyle = `rgba(200,190,170,${c.opacity})`;
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, c.w/2, c.h/2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(c.x + c.w * 0.25, c.y - c.h * 0.2, c.w * 0.35, c.h * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 地面 — 墨线
+    ctx.strokeStyle = 'rgba(60,45,30,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, H - 45);
+    for (let x = 0; x <= W; x += 8) {
+      ctx.lineTo(x, H - 45 + Math.sin(x * 0.04 + frameCount * 0.02) * 3);
+    }
+    ctx.stroke();
+
+    // 地面填充
+    ctx.fillStyle = 'rgba(50,38,28,0.25)';
+    ctx.fillRect(0, H - 43, W, 43);
+  }
+
+  // --- 粒子系统 ---
+  function spawnParticles(x, y, count, color, spread) {
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x, y,
+        vx: (Math.random() - 0.5) * spread,
+        vy: (Math.random() - 0.5) * spread - 1,
+        life: 1,
+        decay: 0.015 + Math.random() * 0.035,
+        size: 1.5 + Math.random() * 3,
+        color
+      });
+    }
+  }
+
+  function updateParticles() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy;
+      p.life -= p.decay;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function drawParticles() {
+    particles.forEach(p => {
+      ctx.fillStyle = p.color.replace('1)', `${p.life})`);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // --- 物品 ---
+  function spawnItem() {
+    const isSpiritStone = Math.random() < 0.65;
+    const x = 30 + Math.random() * (W - 60);
+    const type = isSpiritStone ? 'stone' : 'demon';
+
+    // 随着等级提升，恶魔更多
+    if (level >= 3 && Math.random() < (level - 2) * 0.06) {
+      items.push({ x, y: -20, w: 28, h: 28, type: 'demon', vy: 2 + level * 0.25 });
+    } else {
+      items.push({ x, y: -20, w: 26, h: 26, type, vy: 1.8 + level * 0.2 });
+    }
+  }
+
+  function updateItems() {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      item.y += item.vy;
+
+      // 碰撞检测
+      const dx = Math.abs(item.x - player.x);
+      const dy = Math.abs(item.y - player.y);
+      const cd = (item.w + player.w) / 2 * 0.7;
+
+      if (dx < cd && dy < cd) {
+        if (item.type === 'stone') {
+          score++;
+          comboCount++;
+          comboTimer = 45;
+          playCollectSound();
+          spawnParticles(item.x, item.y, 8, 'rgba(240,214,138,1)', 2.5);
+
+          if (comboCount > 0 && comboCount % 10 === 0) {
+            showComboText(comboCount);
+          }
+        } else if (item.type === 'demon') {
+          if (player.invincible <= 0) {
+            endGame();
+            return;
+          }
+        }
+        items.splice(i, 1);
+        continue;
+      }
+
+      // 出界
+      if (item.y > H + 40) {
+        if (item.type === 'stone') {
+          comboCount = 0; // 漏掉灵石重置连击
+        }
+        items.splice(i, 1);
+      }
+    }
+  }
+
+  function showComboText(count) {
+    const el = document.createElement('div');
+    el.className = 'combo-text';
+    el.textContent = `连收 ${count} 灵石!`;
+    document.getElementById('gameWrapper').appendChild(el);
+    setTimeout(() => el.remove(), 800);
+  }
+
+  function drawItems() {
+    items.forEach(item => {
+      if (item.type === 'stone') {
+        // 灵石 — 发光菱形
+        const t = frameCount * 0.05;
+        const glow = 0.6 + Math.sin(t + item.x) * 0.4;
+
+        // 光晕
+        const haloGrad = ctx.createRadialGradient(item.x, item.y, 4, item.x, item.y, 18);
+        haloGrad.addColorStop(0, `rgba(240,214,138,${0.5 * glow})`);
+        haloGrad.addColorStop(1, 'rgba(240,214,138,0)');
+        ctx.fillStyle = haloGrad;
+        ctx.beginPath(); ctx.arc(item.x, item.y, 18, 0, Math.PI * 2); ctx.fill();
+
+        // 主体
+        ctx.save(); ctx.translate(item.x, item.y);
+        ctx.rotate(Math.PI / 4);
+        const stoneGrad = ctx.createLinearGradient(-10, -10, 10, 10);
+        stoneGrad.addColorStop(0, '#f5e6b8');
+        stoneGrad.addColorStop(0.4, '#f0d68a');
+        stoneGrad.addColorStop(0.7, '#c9a84c');
+        stoneGrad.addColorStop(1, '#a08030');
+        ctx.fillStyle = stoneGrad;
+        ctx.fillRect(-10, -10, 20, 20);
+
+        // 高光
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.fillRect(-5, -8, 4, 7);
+        ctx.restore();
+
+      } else if (item.type === 'demon') {
+        // 魔气 — 暗色旋转球
+        const t = frameCount * 0.08;
+        const darkGrad = ctx.createRadialGradient(item.x - 3, item.y - 3, 2, item.x, item.y, 14);
+        darkGrad.addColorStop(0, '#3a2030');
+        darkGrad.addColorStop(0.5, '#1a0a15');
+        darkGrad.addColorStop(1, 'rgba(10,0,5,0.3)');
+        ctx.fillStyle = darkGrad;
+        ctx.beginPath(); ctx.arc(item.x, item.y, 14, 0, Math.PI * 2); ctx.fill();
+
+        // 暗红光晕
+        const evilGlow = ctx.createRadialGradient(item.x, item.y, 6, item.x, item.y, 20);
+        evilGlow.addColorStop(0, 'rgba(120,20,40,0.4)');
+        evilGlow.addColorStop(1, 'rgba(120,20,40,0)');
+        ctx.fillStyle = evilGlow;
+        ctx.beginPath(); ctx.arc(item.x, item.y, 20, 0, Math.PI * 2); ctx.fill();
+
+        // 两点红光（眼睛效果）
+        ctx.fillStyle = 'rgba(200,40,40,0.7)';
+        ctx.beginPath(); ctx.arc(item.x - 4, item.y - 2, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(item.x + 4, item.y - 2, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    });
+  }
+
+  // --- 玩家 ---
+  function drawPlayer() {
+    if (player.invincible > 0 && Math.floor(player.invincible / 4) % 2 === 0) return;
+
+    const px = player.x, py = player.y;
+
+    // 护体剑光
+    if (level >= 4) {
+      const swordGlow = ctx.createRadialGradient(px, py - 10, 6, px, py - 10, 30);
+      swordGlow.addColorStop(0, 'rgba(180,200,220,0.25)');
+      swordGlow.addColorStop(1, 'rgba(180,200,220,0)');
+      ctx.fillStyle = swordGlow;
+      ctx.beginPath(); ctx.arc(px, py - 10, 30, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 衣袍 — 青衫
+    ctx.fillStyle = '#5a7a7a';
+    ctx.beginPath();
+    ctx.moveTo(px - 14, py + 22);
+    ctx.quadraticCurveTo(px - 16, py - 5, px - 8, py - 18);
+    ctx.lineTo(px + 8, py - 18);
+    ctx.quadraticCurveTo(px + 16, py - 5, px + 14, py + 22);
+    ctx.quadraticCurveTo(px + 6, py + 18, px, py + 26);
+    ctx.quadraticCurveTo(px - 6, py + 18, px - 14, py + 22);
+    ctx.fill();
+
+    // 衣襟
+    ctx.fillStyle = '#4a6a6a';
+    ctx.beginPath();
+    ctx.moveTo(px - 6, py - 14);
+    ctx.lineTo(px, py + 8);
+    ctx.lineTo(px + 6, py - 14);
+    ctx.closePath();
+    ctx.fill();
+
+    // 腰带
+    ctx.fillStyle = '#c9a96e';
+    ctx.fillRect(px - 10, py - 2, 20, 4);
+
+    // 头部
+    ctx.fillStyle = '#f5e6d3';
+    ctx.beginPath();
+    ctx.arc(px, py - 22, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 发髻
+    ctx.fillStyle = '#1a1a1a';
+    ctx.beginPath();
+    ctx.ellipse(px, py - 30, 5, 6, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2a2a2a';
+    ctx.beginPath();
+    ctx.arc(px, py - 33, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 发簪
+    ctx.strokeStyle = '#c9a96e';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px - 6, py - 31);
+    ctx.lineTo(px + 6, py - 31);
+    ctx.stroke();
+
+    // 背后飞剑
+    ctx.save();
+    ctx.translate(px, py - 14);
+    ctx.rotate(-0.4 + Math.sin(frameCount * 0.04) * 0.15);
+    ctx.fillStyle = '#b0c4de';
+    ctx.fillRect(px - 18, -2, 20, 3);
+    ctx.fillStyle = '#8a9aaa';
+    ctx.fillRect(px - 18, -2, 4, 3);
+    // 剑柄
+    ctx.fillStyle = '#6a5040';
+    ctx.fillRect(px - 22, -3, 5, 5);
+    ctx.restore();
+  }
+
+  // --- 游戏循环 ---
+  function update() {
+    if (!gameRunning || gameOver) return;
+    frameCount++;
+
+    // 玩家移动
+    if (keys['ArrowLeft'] || keys['KeyA']) player.vx = -SPEED;
+    else if (keys['ArrowRight'] || keys['KeyD']) player.vx = SPEED;
+    else player.vx *= FRICTION;
+
+    player.x += player.vx;
+    player.x = Math.max(20, Math.min(W - 20, player.x));
+
+    if (player.invincible > 0) player.invincible--;
+
+    // 连击计时器
+    if (comboTimer > 0) {
+      comboTimer--;
+      if (comboTimer <= 0) comboCount = 0;
+    }
+
+    // 更新等级
+    let newLevel = 1;
+    for (let i = REALMS.length - 1; i >= 0; i--) {
+      if (score >= REALMS[i].threshold) { newLevel = i + 1; break; }
+    }
+    if (newLevel !== level) {
+      level = newLevel;
+      playLevelUpSound();
+      spawnParticles(player.x, player.y, 20, 'rgba(240,214,138,1)', 3);
+    }
+
+    // 生成物品
+    spawnTimer++;
+    const dynamicInterval = Math.max(18, spawnInterval - level * 4);
+    if (spawnTimer >= dynamicInterval) {
+      spawnTimer = 0;
+      spawnItem();
+      // 高等级偶尔双生
+      if (level >= 4 && Math.random() < 0.3) spawnItem();
+    }
+
+    updateItems();
+    updateParticles();
+    updateMusic();
+
+    // 更新云
+    bgClouds.forEach(c => {
+      c.x += c.speed;
+      if (c.x > W + 60) c.x = -60;
+    });
+    // 更新山
+    bgMountains.forEach(m => {
+      m.x += m.speed;
+      if (m.x > W + m.width * 0.5) m.x = -m.width * 0.5;
+    });
+
+    // 更新 UI
+    const realm = REALMS[level - 1] || REALMS[0];
+    scoreDisplay.textContent = `灵石: ${score}`;
+    levelDisplay.textContent = realm.name;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawBackground();
+    drawItems();
+    drawParticles();
+    if (gameRunning || gameOver) drawPlayer();
+
+    // 边框装饰
+    ctx.strokeStyle = 'rgba(139,115,85,0.2)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+  }
+
+  function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+  }
+
+  function endGame() {
+    gameOver = true;
+    gameRunning = false;
+    stopDrone();
+    playGameOverSound();
+    spawnParticles(player.x, player.y, 30, 'rgba(200,150,150,1)', 4);
+    gameOverOverlay.classList.add('active');
+    finalScore.textContent = `最终灵石: ${score}   境界: ${REALMS[level-1]?.name || '练气期'}`;
+  }
+
+  function restart() {
+    score = 0; level = 1; comboCount = 0; comboTimer = 0;
+    player.x = W/2; player.y = H - 120; player.vx = 0; player.invincible = 60;
+    items = []; particles = []; spawnTimer = 0; musicTimer = 0; nextNoteBeat = 0;
+    phrasePos = 0;
+    gameOver = false; gameRunning = true;
+    gameOverOverlay.classList.remove('active');
+    startHint.style.display = 'none';
+    initAudio();
+    startDrone();
+  }
+
+  // --- 事件 ---
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (!gameRunning && !gameOver) {
+      restart();
+    }
+    if (gameOver && e.code === 'Space') {
+      restart();
+    }
+    e.preventDefault();
+  });
+
+  window.addEventListener('keyup', e => {
+    keys[e.code] = false;
+  });
+
+  document.getElementById('restartBtn').addEventListener('click', restart);
+  document.getElementById('musicBtn').addEventListener('click', toggleMusic);
+
+  // 触摸支持
+  canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (!gameRunning && !gameOver) restart();
+    const touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+    const scaleX = W / canvas.getBoundingClientRect().width;
+    const tx = touchX * scaleX;
+    if (tx < W/2) keys['ArrowLeft'] = true;
+    else keys['ArrowRight'] = true;
+  });
+
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+    const scaleX = W / canvas.getBoundingClientRect().width;
+    const tx = touchX * scaleX;
+    keys['ArrowLeft'] = tx < W/2;
+    keys['ArrowRight'] = tx >= W/2;
+  });
+
+  canvas.addEventListener('touchend', e => {
+    e.preventDefault();
+    keys['ArrowLeft'] = false;
+    keys['ArrowRight'] = false;
+  });
+
+  // 点击画布开始
+  canvas.addEventListener('click', () => {
+    if (!gameRunning && !gameOver) restart();
+  });
+
+  // --- 启动 ---
+  initBackground();
+  gameRunning = false;
+  gameOver = false;
+
+  // 绘制初始画面
+  function drawIdle() {
+    draw();
+    if (!gameRunning && !gameOver) {
+      // 画一个静态角色预览
+      ctx.fillStyle = '#5a7a7a';
+      const px = W/2, py = H - 120;
+      ctx.beginPath();
+      ctx.moveTo(px - 14, py + 22);
+      ctx.quadraticCurveTo(px - 16, py - 5, px - 8, py - 18);
+      ctx.lineTo(px + 8, py - 18);
+      ctx.quadraticCurveTo(px + 16, py - 5, px + 14, py + 22);
+      ctx.quadraticCurveTo(px + 6, py + 18, px, py + 26);
+      ctx.quadraticCurveTo(px - 6, py + 18, px - 14, py + 22);
+      ctx.fill();
+      ctx.fillStyle = '#4a6a6a';
+      ctx.beginPath(); ctx.moveTo(px - 6, py - 14); ctx.lineTo(px, py + 8); ctx.lineTo(px + 6, py - 14); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#c9a96e'; ctx.fillRect(px - 10, py - 2, 20, 4);
+      ctx.fillStyle = '#f5e6d3'; ctx.beginPath(); ctx.arc(px, py - 22, 10, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.ellipse(px, py - 30, 5, 6, 0, Math.PI, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#2a2a2a'; ctx.beginPath(); ctx.arc(px, py - 33, 3, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#c9a96e'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px - 6, py - 31); ctx.lineTo(px + 6, py - 31); ctx.stroke();
+    }
+    if (!gameRunning && !gameOver) requestAnimationFrame(drawIdle);
+  }
+  drawIdle();
+
+  // 启动主循环
+  gameLoop();
+})();
+</script>
+</body>
+</html>
